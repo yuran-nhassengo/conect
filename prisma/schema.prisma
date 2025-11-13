@@ -1,0 +1,159 @@
+// =====================================
+// Datasource e Generator
+// =====================================
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// =====================================
+// Enums (Listas de Opções)
+// =====================================
+enum Role {
+  ADMIN         // Admin geral do sistema
+  EMPRESA_DONO  // Dono da empresa
+  FUNCIONARIO   // Funcionário da empresa
+  CLIENTE       // Cliente da empresa (para o portal)
+}
+
+enum EmprestimoStatus {
+  ATIVO
+  ATRASADO
+  LIQUIDADO
+  RENOVADO
+}
+
+enum PagamentoTipo {
+  JUROS
+  AMORTIZACAO
+  LIQUIDACAO_TOTAL
+}
+
+enum RiscoStatus {
+  BOM_PAGADOR
+  EM_RISCO
+  EM_ATRASO
+}
+
+// =====================================
+// Empresas do sistema
+// =====================================
+model Empresa {
+  id        Int       @id @default(autoincrement())
+  nome      String
+  slogan    String?
+  descricao String?
+  contacto  String?
+  endereco  String?
+  users     User[] // Dono e funcionários
+  clientes  Cliente[] // Clientes da empresa
+  emprestimos Emprestimo[] // Empréstimos da empresa
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+// =====================================
+// Usuários do sistema (Login)
+// =====================================
+model User {
+  id        Int       @id @default(autoincrement())
+  name      String
+  email     String    @unique
+  password  String
+  role      Role
+  
+  empresaId Int? // A que empresa pertence
+  empresa   Empresa?  @relation(fields: [empresaId], references: [id])
+  
+  // Ligação para o Portal do Cliente
+  clienteId Int?      @unique // Se a role for CLIENTE, este é o ID do cliente
+  cliente   Cliente?  @relation(fields: [clienteId], references: [id])
+
+  emprestimosRegistados Emprestimo[] @relation("EmprestimosRegistados")
+  pagamentosRegistados  Pagamento[]  @relation("PagamentosRegistados")
+  
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+// =====================================
+// Clientes das empresas (Dados Pessoais)
+// =====================================
+model Cliente {
+  id              Int         @id @default(autoincrement())
+  
+  bi              String?     @unique // Bilhete de Identidade (opcional)
+
+  nome            String
+  contacto        String
+  email           String?
+  
+  empresaId       Int
+  empresa         Empresa     @relation(fields: [empresaId], references: [id])
+  
+  user            User?       // A conta de login deste cliente (para o portal)
+  emprestimos     Emprestimo[] // O histórico de empréstimos deste cliente
+
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+}
+
+// =====================================
+// Empréstimos (O "Coração" Financeiro)
+// =====================================
+model Emprestimo {
+  id              Int       @id @default(autoincrement())
+  valorPrincipal  Float     // Ex: 50.000
+  jurosPercent    Float     // Ex: 30
+  dataEmprestimo  DateTime
+  dataVencimento  DateTime
+  bemPenhorado    String?
+  status          EmprestimoStatus @default(ATIVO)
+  
+  empresaId       Int
+  empresa         Empresa     @relation(fields: [empresaId], references: [id])
+  
+  clienteId       Int
+  cliente         Cliente     @relation(fields: [clienteId], references: [id])
+  
+  userId          Int // Funcionário que registou
+  user            User        @relation("EmprestimosRegistados", fields: [userId], references: [id])
+  
+  pagamentos      Pagamento[] // Histórico de pagamentos deste empréstimo
+  
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+}
+
+// =====================================
+// Pagamentos (O "Histórico")
+// =====================================
+model Pagamento {
+  id            Int       @id @default(autoincrement())
+  valorPago     Float
+  dataPagamento DateTime
+  tipo          PagamentoTipo
+  
+  emprestimoId  Int
+  emprestimo    Emprestimo  @relation(fields: [emprestimoId], references: [id], onDelete: Cascade) // Apaga pagamentos se o empréstimo for apagado
+  
+  registadoPorUserId Int
+  registadoPorUser   User        @relation("PagamentosRegistados", fields: [registadoPorUserId], references: [id])
+  
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+}
+
+// =====================================
+// Central de Risco (Credit Bureau)
+// =====================================
+model CentralRisco {
+  id        Int         @id @default(autoincrement())
+  bi        String      @unique // A chave de ligação (BI)
+  status    RiscoStatus @default(BOM_PAGADOR)
+  lastUpdated DateTime  @updatedAt
+}
