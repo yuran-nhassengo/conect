@@ -1,61 +1,52 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
-import { UsersService } from '../users/users.service';
-import { JwtService } from '@nestjs/jwt';
+import { Injectable, BadRequestException } from '@nestjs/common';
+import { PrismaClient, Role } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
-import { Role } from '@prisma/client';
-import { CreateUserDto } from 'src/users/dto/create-user.dto';
+import { JwtService } from '@nestjs/jwt';
 
 @Injectable()
 export class AuthService {
-  constructor(
-    private readonly usersService: UsersService,
-    private readonly jwtService: JwtService,
-  ) {}
+  private prisma = new PrismaClient();
 
-  // Registro de usuário
-  async register(data: CreateUserDto) {
-    // Verifica se já existe usuário com o mesmo email
-    const existingUser = await this.usersService.findByEmail(data.email);
-    if (existingUser) {
-      throw new UnauthorizedException('Email já cadastrado.');
-    }
+  constructor(private readonly jwtService: JwtService) {}
 
-    // Cria o usuário
-    const user = await this.usersService.create({
-      ...data,
-      role: data.role ?? Role.CLIENTE, // default como CLIENTE
-      empresaId: data.empresaId ?? null, // usa empresaId do DTO
+  async register(data: {
+    name: string;
+    email: string;
+    password: string;
+    role?: Role;
+    empresaId?: number;
+  }) {
+    const existing = await this.prisma.user.findUnique({
+      where: { email: data.email },
+    });
+    if (existing) throw new BadRequestException('Email já registrado');
+
+    const hashedPassword = await bcrypt.hash(data.password, 10);
+
+    const user = await this.prisma.user.create({
+      data: {
+        name: data.name,
+        email: data.email,
+        password: hashedPassword,
+        role: data.role || Role.CLIENTE,
+        empresaId: data.empresaId ?? null,
+        clienteId: null,
+      },
     });
 
-    // Gera token JWT
-    const token = this.generateToken(user.id, user.role);
-
-    return { user, token };
+    return { id: user.id, name: user.name, email: user.email, role: user.role };
   }
 
-  // Login de usuário
   async login(email: string, password: string) {
-    const user = await this.usersService.findByEmail(email);
+    const user = await this.prisma.user.findUnique({ where: { email } });
+    if (!user) throw new BadRequestException('Email ou senha inválidos');
 
-    if (!user) {
-      throw new UnauthorizedException('Email ou senha inválidos.');
-    }
+    const valid = await bcrypt.compare(password, user.password);
+    if (!valid) throw new BadRequestException('Email ou senha inválidos');
 
-    const isPasswordValid = await bcrypt.compare(password, user.password);
-    if (!isPasswordValid) {
-      throw new UnauthorizedException('Email ou senha inválidos.');
-    }
+    const payload = { sub: user.id, email: user.email, role: user.role };
+    const accessToken = this.jwtService.sign(payload, { expiresIn: '1h' });
 
-    const token = this.generateToken(user.id, user.role);
-
-    return { user, token };
-  }
-
-  // Gera JWT
-  private generateToken(userId: number, role: Role) {
-    return this.jwtService.sign({
-      sub: userId,
-      role,
-    });
+    return { accessToken };
   }
 }
