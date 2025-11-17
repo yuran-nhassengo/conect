@@ -8,6 +8,7 @@ import {
   Delete,
   UseGuards,
   Req,
+  ForbiddenException,
 } from '@nestjs/common';
 import { ClientesService } from './clientes.service';
 import { CreateClienteDto } from './create-cliente.dto';
@@ -46,5 +47,14 @@ export class ClientesController {
   @Delete(':id')
   remove(@Req() req, @Param('id') id: string) {
     return this.clientesService.remove(req.user.sub, +id);
+  }
+
+  // cliente.controller.ts
+  @Get('estatisticas')
+  @UseGuards(JwtAuthGuard)
+  async estatisticas(@Req() req: any) {
+    if (!req.user) throw new ForbiddenException('Token inválido ou expirado');
+    const empresaId = req.user.empresaId;
+    return this.clientesService.getEstatisticas(empresaId);
   }
 }

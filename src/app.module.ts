@@ -8,6 +8,7 @@ import { ClientesModule } from './clientes/clientes.module';
 import { JwtStrategy } from './auth/jwt.strategy';
 import { EmprestimosModule } from './emprestimos/emprestimos.module';
 import { PagamentosModule } from './pagamentos/pagamentos.module';
+import { DashboardModule } from './dashboard/dashboard.module';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { PagamentosModule } from './pagamentos/pagamentos.module';
     AuthModule,
     ClientesModule,
     ClientesModule,
+    DashboardModule,
     EmprestimosModule, // 2. Adicionar o módulo de Empréstimos
     PagamentosModule, // 3. Adicionar o módulo de Pagamentos
   ],

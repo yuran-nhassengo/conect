@@ -111,4 +111,50 @@ export class ClientesService {
       );
     }
   }
+
+  // cliente.service.ts
+
+  // ===========================
+  // Estatísticas de clientes
+  // ===========================
+  async getEstatisticas(empresaId: number) {
+    if (!empresaId) {
+      return {
+        ativos: 0,
+        atrasado: 0,
+        liquidado: 0,
+        renovado: 0,
+      };
+    }
+
+    // Contagem de clientes por status de empréstimo
+    const [ativos, atrasado, liquidado, renovado] = await Promise.all([
+      this.prisma.cliente.count({
+        where: {
+          empresaId,
+          emprestimos: { some: { status: 'ATIVO' } },
+        },
+      }),
+      this.prisma.cliente.count({
+        where: {
+          empresaId,
+          emprestimos: { some: { status: 'ATRASADO' } },
+        },
+      }),
+      this.prisma.cliente.count({
+        where: {
+          empresaId,
+          emprestimos: { some: { status: 'LIQUIDADO' } },
+        },
+      }),
+      this.prisma.cliente.count({
+        where: {
+          empresaId,
+          emprestimos: { some: { status: 'RENOVADO' } },
+        },
+      }),
+    ]);
+
+    return { ativos, atrasado, liquidado, renovado };
+  }
 }

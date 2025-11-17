@@ -22,7 +22,7 @@ export class AuthController {
 
   @Post('login')
   async login(@Body() body: { email: string; password: string }) {
-       console.log('Recebido login:', body);
+    console.log('Recebido login:', body);
     return this.authService.login(body.email, body.password);
   }
 }

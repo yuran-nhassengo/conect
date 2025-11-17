@@ -34,7 +34,13 @@ export class AuthService {
       },
     });
 
-    return { id: user.id, name: user.name, email: user.email, role: user.role };
+    return {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      empresaId: user.empresaId,
+    };
   }
 
   async login(email: string, password: string) {
@@ -44,7 +50,12 @@ export class AuthService {
     const valid = await bcrypt.compare(password, user.password);
     if (!valid) throw new BadRequestException('Email ou senha inválidos');
 
-    const payload = { sub: user.id, email: user.email, role: user.role };
+    const payload = {
+      sub: user.id,
+      email: user.email,
+      role: user.role,
+      empresaId: user.empresaId,
+    };
     const accessToken = this.jwtService.sign(payload, { expiresIn: '1h' });
 
     return { accessToken };
