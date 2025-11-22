@@ -8,26 +8,14 @@ import { PagamentoTipo, EmprestimoStatus, Prisma } from '@prisma/client';
 export class PagamentosService {
   constructor(private prisma: PrismaService) {}
 
-  // Helper para buscar a empresa do usuário
-  private async getEmpresaId(userId: number): Promise<number> {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { empresaId: true },
-    });
-    if (!user || !user.empresaId) {
-      throw new NotFoundException('Usuário ou Empresa não encontrado.');
-    }
-    return user.empresaId;
-  }
+  // ❌ REMOVIDO: O empresaId será passado diretamente do Controller (via JWT)
 
-  async create(userId: number, data: CreatePagamentoDto) {
-    const empresaId = await this.getEmpresaId(userId);
-
+  async create(userId: number, empresaId: number, data: CreatePagamentoDto) {
     // 1. Verifica se o empréstimo existe e pertence à empresa do usuário
     const emprestimo = await this.prisma.emprestimo.findFirst({
       where: {
         id: data.emprestimoId,
-        empresaId: empresaId,
+        empresaId: empresaId, // ✅ Segurança: Filtra pela empresaId passada pelo JWT
       },
     });
 
@@ -40,18 +28,14 @@ export class PagamentosService {
       data: {
         valorPago: data.valorPago,
         dataPagamento: data.dataPagamento,
-        tipo: data.tipo, // Agora o tipo já vem validado como Enum
+        tipo: data.tipo,
         emprestimoId: data.emprestimoId,
-        registadoPorUserId: userId, // O funcionário que registou
+        registadoPorUserId: userId,
       },
     });
 
     // 3. Lógica de negócio PÓS-PAGAMENTO
-    // (Esta lógica de atualização do empréstimo pode ser complexa e
-    // pode ser movida para o emprestimo.service)
-
-    // --- CORREÇÃO DO ERRO TS2367 ---
-    // Compara Enum com Enum (letras maiúsculas)
+    // Compara Enum com Enum
     if (data.tipo === PagamentoTipo.JUROS) {
       // Exemplo: Renova a data de vencimento por mais 30 dias
       const novaDataVencimento = new Date(emprestimo.dataVencimento);
@@ -61,41 +45,56 @@ export class PagamentosService {
         where: { id: emprestimo.id },
         data: {
           dataVencimento: novaDataVencimento,
-          status: EmprestimoStatus.RENOVADO, // Usa o Enum
+          status: EmprestimoStatus.RENOVADO,
         },
       });
     }
 
     // (Futuro: Adicionar lógica para 'PagamentoTipo.LIQUIDACAO_TOTAL')
-    // if (data.tipo === PagamentoTipo.LIQUIDACAO_TOTAL) {
-    //   await this.prisma.emprestimo.update({
-    //     where: { id: emprestimo.id },
-    //     data: {
-    //       status: EmprestimoStatus.LIQUIDADO,
-    //     },
-    //   });
-    // }
 
     return pagamento;
   }
 
-  async findAllByEmprestimo(userId: number, emprestimoId: number) {
-    const empresaId = await this.getEmpresaId(userId);
+  // ✅ CORREÇÃO: Renomeado de findAllByEmprestimo para findAll.
+  // ✅ CORREÇÃO: Assinatura atualizada para aceitar empresaId e emprestimoId opcional.
+  async findAll(userId: number, empresaId: number, emprestimoId?: string) {
+    // 1. Converte o emprestimoId (string opcional) para number opcional
+    const emprestimoIdNum = emprestimoId
+      ? parseInt(emprestimoId, 10)
+      : undefined;
 
-    // Verifica se o empréstimo pertence à empresa
-    const emprestimo = await this.prisma.emprestimo.findFirst({
-      where: {
-        id: emprestimoId,
-        empresaId: empresaId,
+    // 2. Constrói o filtro de forma condicional
+    const where: Prisma.PagamentoWhereInput = {
+      emprestimoId: emprestimoIdNum, // Será undefined se não for passado (não filtra)
+      emprestimo: {
+        empresaId: empresaId, // ✅ Segurança: SEMPRE filtra pela empresa
       },
-    });
+    };
 
-    if (!emprestimo) {
-      throw new NotFoundException('Empréstimo não encontrado.');
+    // Remove a chave emprestimoId se for undefined, garantindo que o Prisma não tente filtrar por 'NaN'
+    if (emprestimoIdNum === undefined || isNaN(emprestimoIdNum)) {
+      delete where.emprestimoId;
     }
 
+    // 3. Verifica se o usuário quer filtrar por um empréstimo específico
+    // NOTA: Não é necessário verificar a existência do empréstimo se apenas retornamos
+    // um array vazio se o filtro não corresponder a nada.
+    // O filtro where: { emprestimoId: X, emprestimo: { empresaId: Y } } já garante a segurança.
+
     return this.prisma.pagamento.findMany({
-      where: { emprestimoId: emprestimoId },
+      where: where,
+      include: {
+        emprestimo: {
+          include: {
+            cliente: {
+              select: {
+                id: true,
+                nome: true,
+              },
+            },
+          },
+        },
+      },
     });
   }
 }

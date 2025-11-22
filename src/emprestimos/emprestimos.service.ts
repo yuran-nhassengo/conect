@@ -4,7 +4,7 @@ import { CreateEmprestimoDto } from './dto/create-emprestimo.dto';
 import { UpdateEmprestimoDto } from './dto/update-emprestimo.dto';
 import { Emprestimo, Pagamento } from '@prisma/client';
 
-// O tipo de retorno que inclui os cálculos
+// Tipo de retorno com cálculos
 export type EmprestimoComCalculos = Emprestimo & {
   valorJuros: number;
   valorTotal: number;
@@ -16,19 +16,7 @@ export type EmprestimoComCalculos = Emprestimo & {
 export class EmprestimosService {
   constructor(private prisma: PrismaService) {}
 
-  // Helper para buscar a empresa do usuário
-  private async getEmpresaId(userId: number): Promise<number> {
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { empresaId: true },
-    });
-    if (!user || !user.empresaId) {
-      throw new NotFoundException('Usuário ou Empresa não encontrado.');
-    }
-    return user.empresaId;
-  }
-
-  // Função de cálculo
+  // Função de cálculo de valores
   private calcularValores(
     emprestimo: Emprestimo & { pagamentos: Pagamento[] },
   ): EmprestimoComCalculos {
@@ -36,12 +24,10 @@ export class EmprestimosService {
       emprestimo.valorPrincipal * (emprestimo.jurosPercent / 100);
     const valorTotal = emprestimo.valorPrincipal + valorJuros;
 
-    // Soma todos os pagamentos
     const totalPago = emprestimo.pagamentos.reduce(
       (acc, pag) => acc + pag.valorPago,
       0,
     );
-
     const valorEmFalta = valorTotal - totalPago;
 
     return {
@@ -53,12 +39,11 @@ export class EmprestimosService {
     };
   }
 
-  async create(userId: number, data: CreateEmprestimoDto) {
-    const empresaId = await this.getEmpresaId(userId);
-
+  // Cria empréstimo
+  async create(userId: number, empresaId: number, data: CreateEmprestimoDto) {
     // Verifica se o cliente pertence à mesma empresa
     const cliente = await this.prisma.cliente.findFirst({
-      where: { id: data.clienteId, empresaId: empresaId },
+      where: { id: data.clienteId, empresaId },
     });
     if (!cliente) {
       throw new NotFoundException('Cliente não encontrado nesta empresa.');
@@ -67,18 +52,17 @@ export class EmprestimosService {
     const novoEmprestimo = await this.prisma.emprestimo.create({
       data: {
         ...data,
-        empresaId: empresaId,
-        userId: userId, // Funcionário que registou
+        empresaId,
+        userId, // quem registrou
       },
-      include: { pagamentos: true }, // Inclui pagamentos (lista vazia)
+      include: { pagamentos: true },
     });
 
     return this.calcularValores(novoEmprestimo);
   }
 
-  async findAll(userId: number) {
-    const empresaId = await this.getEmpresaId(userId);
-
+  // Lista todos os empréstimos da empresa
+  async findAll(userId: number, empresaId: number) {
     const emprestimos = await this.prisma.emprestimo.findMany({
       where: { empresaId },
       include: { pagamentos: true, cliente: { select: { nome: true } } },
@@ -87,9 +71,8 @@ export class EmprestimosService {
     return emprestimos.map(this.calcularValores);
   }
 
-  async findOne(userId: number, id: number) {
-    const empresaId = await this.getEmpresaId(userId);
-
+  // Busca um empréstimo pelo id
+  async findOne(userId: number, empresaId: number, id: number) {
     const emprestimo = await this.prisma.emprestimo.findFirst({
       where: { id, empresaId },
       include: { pagamentos: true, cliente: true },
@@ -98,12 +81,19 @@ export class EmprestimosService {
     if (!emprestimo) {
       throw new NotFoundException('Empréstimo não encontrado.');
     }
+
     return this.calcularValores(emprestimo);
   }
 
-  async update(userId: number, id: number, data: UpdateEmprestimoDto) {
-    // Apenas verifica a permissão
-    await this.findOne(userId, id);
+  // Atualiza empréstimo
+  async update(
+    userId: number,
+    empresaId: number,
+    id: number,
+    data: UpdateEmprestimoDto,
+  ) {
+    // Verifica se existe e pertence à empresa
+    await this.findOne(userId, empresaId, id);
 
     const emprestimoAtualizado = await this.prisma.emprestimo.update({
       where: { id },
@@ -114,8 +104,9 @@ export class EmprestimosService {
     return this.calcularValores(emprestimoAtualizado);
   }
 
-  async remove(userId: number, id: number) {
-    await this.findOne(userId, id);
+  // Remove empréstimo
+  async remove(userId: number, empresaId: number, id: number) {
+    await this.findOne(userId, empresaId, id);
     return this.prisma.emprestimo.delete({ where: { id } });
   }
 }

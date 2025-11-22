@@ -2,10 +2,10 @@ import {
   Controller,
   Get,
   Post,
-  Body,
   Patch,
   Param,
   Delete,
+  Body,
   Request,
   UseGuards,
   ParseIntPipe,
@@ -13,33 +13,32 @@ import {
 import { EmprestimosService } from './emprestimos.service';
 import { CreateEmprestimoDto } from './dto/create-emprestimo.dto';
 import { UpdateEmprestimoDto } from './dto/update-emprestimo.dto';
-// Assumindo que você tem um AuthGuard e o 'Request' tem 'user'
-// import { JwtAuthGuard } from '../auth/jwt-auth.guard'; 
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 
-// @UseGuards(JwtAuthGuard) // Proteger todas as rotas
+@UseGuards(JwtAuthGuard) // Protege todas as rotas
 @Controller('emprestimos')
 export class EmprestimosController {
   constructor(private readonly emprestimosService: EmprestimosService) {}
 
   @Post()
   create(@Body() createEmprestimoDto: CreateEmprestimoDto, @Request() req) {
-    // TODO: Substituir req.user.id pelo ID do usuário autenticado
-    const userId = 1; // Substituir por: req.user.id (do token JWT)
-    return this.emprestimosService.create(userId, createEmprestimoDto);
+    const userId = req.user.sub;
+    const empresaId = req.user.empresaId;
+    return this.emprestimosService.create(userId, empresaId, createEmprestimoDto);
   }
 
   @Get()
   findAll(@Request() req) {
-    // TODO: Substituir req.user.id pelo ID do usuário autenticado
-    const userId = 1; // Substituir por: req.user.id (do token JWT)
-    return this.emprestimosService.findAll(userId);
+    const userId = req.user.sub;
+    const empresaId = req.user.empresaId;
+    return this.emprestimosService.findAll(userId, empresaId);
   }
 
   @Get(':id')
   findOne(@Param('id', ParseIntPipe) id: number, @Request() req) {
-    // TODO: Substituir req.user.id pelo ID do usuário autenticado
-    const userId = 1; // Substituir por: req.user.id (do token JWT)
-    return this.emprestimosService.findOne(userId, id);
+    const userId = req.user.sub;
+    const empresaId = req.user.empresaId;
+    return this.emprestimosService.findOne(userId, empresaId, id);
   }
 
   @Patch(':id')
@@ -48,15 +47,15 @@ export class EmprestimosController {
     @Body() updateEmprestimoDto: UpdateEmprestimoDto,
     @Request() req,
   ) {
-    // TODO: Substituir req.user.id pelo ID do usuário autenticado
-    const userId = 1; // Substituir por: req.user.id (do token JWT)
-    return this.emprestimosService.update(userId, id, updateEmprestimoDto);
+    const userId = req.user.sub;
+    const empresaId = req.user.empresaId;
+    return this.emprestimosService.update(userId, empresaId, id, updateEmprestimoDto);
   }
 
   @Delete(':id')
   remove(@Param('id', ParseIntPipe) id: number, @Request() req) {
-    // TODO: Substituir req.user.id pelo ID do usuário autenticado
-    const userId = 1; // Substituir por: req.user.id (do token JWT)
-    return this.emprestimosService.remove(userId, id);
+    const userId = req.user.sub;
+    const empresaId = req.user.empresaId;
+    return this.emprestimosService.remove(userId, empresaId, id);
   }
 }

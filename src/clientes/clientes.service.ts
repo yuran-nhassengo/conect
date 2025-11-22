@@ -52,24 +52,62 @@ export class ClientesService {
 
     const cliente = await this.prisma.cliente.findFirst({
       where: {
-        id: id,
-        empresaId: empresaId,
+        id,
+        empresaId,
       },
       include: {
-        // Inclui o histórico de empréstimos deste cliente
+        user: true, // Estado da conta
         emprestimos: {
-          orderBy: { dataEmprestimo: 'desc' }, // Mais recente primeiro
-          include: {
-            pagamentos: true, // E os pagamentos de cada empréstimo
-          },
+          orderBy: { dataEmprestimo: 'desc' },
+          include: { pagamentos: true },
         },
       },
     });
 
-    if (!cliente) {
-      throw new NotFoundException('Cliente não encontrado.');
-    }
-    return cliente;
+    if (!cliente) throw new NotFoundException('Cliente não encontrado');
+
+    // Calcula dívida atual
+    let dividaAtual = 0;
+
+    const emprestimosDetalhados = cliente.emprestimos.map((emp) => {
+      const totalPago = (emp.pagamentos || []).reduce(
+        (s, p) => s + Number(p.valorPago),
+        0,
+      );
+      const juros =
+        (Number(emp.valorPrincipal) * Number(emp.jurosPercent || 0)) / 100;
+      const totalDevido = Number(emp.valorPrincipal) + juros;
+      const dividaRestante = totalDevido - totalPago;
+      const hoje = new Date();
+      const vencimento = new Date(emp.dataVencimento);
+      const atrasado = dividaRestante > 0 && vencimento < hoje;
+
+      // Soma dívida atual
+      dividaAtual += dividaRestante > 0 ? dividaRestante : 0;
+
+      return {
+        ...emp,
+        totalPago,
+        juros,
+        totalDevido,
+        dividaRestante,
+        atrasado,
+      };
+    });
+
+    return {
+      ...cliente,
+      emprestimos: emprestimosDetalhados,
+      dividaAtual,
+      user: cliente.user
+        ? {
+            id: cliente.user.id,
+            email: cliente.user.email,
+            role: cliente.user.role,
+            isBlocked: !cliente.user.isActive, // você pode criar um campo real isBlocked se tiver no schema
+          }
+        : null,
+    };
   }
 
   async update(userId: number, id: number, data: UpdateClienteDto) {

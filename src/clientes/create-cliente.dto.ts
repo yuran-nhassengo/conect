@@ -2,9 +2,11 @@ export class CreateClienteDto {
   nome: string;
   contacto: string;
   email?: string;
-  // valorEmprestado: number;
-  // bemPenhorado?: string;
-  // dataEmprestimo: Date;
-  // dataPagamento: Date;
-  // jurosPercent: number;
+  bi?: string;
+
+  morada?: string;
+  nuit?: string;
+  dataNascimento?: Date;
+  genero?: string;
+  fotoPerfil?: string;
 }
