@@ -7,6 +7,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateEmprestimoDto } from './dto/create-emprestimo.dto';
 import { UpdateEmprestimoDto } from './dto/update-emprestimo.dto';
 import { Emprestimo, Pagamento, EmprestimoStatus } from '@prisma/client';
+import { podeRenovar } from './emprestimo-status';
 
 // Tipo de retorno com cálculos
 export type EmprestimoComCalculos = Emprestimo & {
@@ -122,15 +123,13 @@ export class EmprestimosService {
     });
 
     if (!emprestimo) throw new NotFoundException('Empréstimo não encontrado.');
-    if (
-      ![EmprestimoStatus.ATIVO, EmprestimoStatus.ATRASADO].includes(
-        emprestimo.status,
-      )
-    ) {
+
+    // ✅ Verificar se pode renovar usando helper
+    if (!podeRenovar(emprestimo.status)) {
       throw new BadRequestException('Este empréstimo não pode ser renovado.');
     }
 
-    // Calcular valor em falta (OPÇÃO A)
+    // Calcular valor em falta
     const valorJuros =
       emprestimo.valorPrincipal * (emprestimo.jurosPercent / 100);
     const valorTotal = emprestimo.valorPrincipal + valorJuros;
