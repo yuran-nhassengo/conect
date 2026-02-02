@@ -4,6 +4,7 @@ import {
   Get,
   Post,
   Request,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 import { UsersService } from './users.service';
@@ -14,6 +15,16 @@ import { JwtAuthGuard } from 'src/auth/jwt-auth.guard';
 @Controller('users')
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
+
+  @UseGuards(JwtAuthGuard)
+  @Get('me')
+  async getProfile(@Request() req: Request & { user: any }) {
+    const user = await this.usersService.findById(req.user.sub);
+    return {
+      ...req.user,
+      name: user?.name,
+    };
+  }
 
   @Post()
   create(@Body() createUserDto: CreateUserDto, @Request() req) {

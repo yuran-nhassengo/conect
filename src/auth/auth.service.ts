@@ -51,6 +51,7 @@ export class AuthService {
     if (!valid) throw new BadRequestException('Email ou senha inválidos');
 
     const payload = {
+      name: user.name,
       sub: user.id,
       email: user.email,
       role: user.role,
