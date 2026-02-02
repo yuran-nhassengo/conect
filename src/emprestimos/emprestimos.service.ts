@@ -130,14 +130,14 @@ export class EmprestimosService {
     }
 
     // Calcular valor em falta
-    const valorJuros =
+    const valorJurosAntigo =
       emprestimo.valorPrincipal * (emprestimo.jurosPercent / 100);
-    const valorTotal = emprestimo.valorPrincipal + valorJuros;
+    const totalAntigo = emprestimo.valorPrincipal + valorJurosAntigo;
     const totalPago = emprestimo.pagamentos.reduce(
       (acc, p) => acc + p.valorPago,
       0,
     );
-    const saldoFinal = Math.max(valorTotal - totalPago, 0);
+    const saldo = Math.max(totalAntigo - totalPago, 0);
 
     // Atualizar empréstimo antigo como RENOVADO
     await this.prisma.emprestimo.update({
@@ -148,7 +148,7 @@ export class EmprestimosService {
     // Criar novo empréstimo
     const novoEmprestimo = await this.prisma.emprestimo.create({
       data: {
-        valorPrincipal: saldoFinal,
+        valorPrincipal: saldo,
         jurosPercent: novaTaxaJuros,
         dataEmprestimo: new Date(),
         dataVencimento: novaDataVencimento,
