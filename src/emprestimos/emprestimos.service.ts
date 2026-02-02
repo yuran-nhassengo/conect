@@ -1,8 +1,12 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateEmprestimoDto } from './dto/create-emprestimo.dto';
 import { UpdateEmprestimoDto } from './dto/update-emprestimo.dto';
-import { Emprestimo, Pagamento } from '@prisma/client';
+import { Emprestimo, Pagamento, EmprestimoStatus } from '@prisma/client';
 
 // Tipo de retorno com cálculos
 export type EmprestimoComCalculos = Emprestimo & {
@@ -23,20 +27,12 @@ export class EmprestimosService {
     const valorJuros =
       emprestimo.valorPrincipal * (emprestimo.jurosPercent / 100);
     const valorTotal = emprestimo.valorPrincipal + valorJuros;
-
     const totalPago = emprestimo.pagamentos.reduce(
-      (acc, pag) => acc + pag.valorPago,
+      (acc, p) => acc + p.valorPago,
       0,
     );
-    const valorEmFalta = valorTotal - totalPago;
-
-    return {
-      ...emprestimo,
-      valorJuros,
-      valorTotal,
-      totalPago,
-      valorEmFalta,
-    };
+    const valorEmFalta = Math.max(valorTotal - totalPago, 0);
+    return { ...emprestimo, valorJuros, valorTotal, totalPago, valorEmFalta };
   }
 
   // Cria empréstimo
@@ -108,5 +104,64 @@ export class EmprestimosService {
   async remove(userId: number, empresaId: number, id: number) {
     await this.findOne(userId, empresaId, id);
     return this.prisma.emprestimo.delete({ where: { id } });
+  }
+
+  // -------------------------------
+  // RENOVAÇÃO DE EMPRÉSTIMO
+  // -------------------------------
+  async renovar(
+    emprestimoId: number,
+    novaDataVencimento: Date,
+    novaTaxaJuros: number,
+    userId: number,
+  ) {
+    // Buscar empréstimo existente
+    const emprestimo = await this.prisma.emprestimo.findUnique({
+      where: { id: emprestimoId },
+      include: { pagamentos: true },
+    });
+
+    if (!emprestimo) throw new NotFoundException('Empréstimo não encontrado.');
+    if (
+      ![EmprestimoStatus.ATIVO, EmprestimoStatus.ATRASADO].includes(
+        emprestimo.status,
+      )
+    ) {
+      throw new BadRequestException('Este empréstimo não pode ser renovado.');
+    }
+
+    // Calcular valor em falta (OPÇÃO A)
+    const valorJuros =
+      emprestimo.valorPrincipal * (emprestimo.jurosPercent / 100);
+    const valorTotal = emprestimo.valorPrincipal + valorJuros;
+    const totalPago = emprestimo.pagamentos.reduce(
+      (acc, p) => acc + p.valorPago,
+      0,
+    );
+    const saldoFinal = Math.max(valorTotal - totalPago, 0);
+
+    // Atualizar empréstimo antigo como RENOVADO
+    await this.prisma.emprestimo.update({
+      where: { id: emprestimo.id },
+      data: { status: EmprestimoStatus.RENOVADO },
+    });
+
+    // Criar novo empréstimo
+    const novoEmprestimo = await this.prisma.emprestimo.create({
+      data: {
+        valorPrincipal: saldoFinal,
+        jurosPercent: novaTaxaJuros,
+        dataEmprestimo: new Date(),
+        dataVencimento: novaDataVencimento,
+        status: EmprestimoStatus.ATIVO,
+        emprestimoOrigemId: emprestimo.id,
+        clienteId: emprestimo.clienteId,
+        empresaId: emprestimo.empresaId,
+        userId,
+      },
+      include: { pagamentos: true },
+    });
+
+    return this.calcularValores(novoEmprestimo);
   }
 }

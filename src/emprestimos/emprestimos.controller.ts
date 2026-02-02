@@ -24,7 +24,11 @@ export class EmprestimosController {
   create(@Body() createEmprestimoDto: CreateEmprestimoDto, @Request() req) {
     const userId = req.user.sub;
     const empresaId = req.user.empresaId;
-    return this.emprestimosService.create(userId, empresaId, createEmprestimoDto);
+    return this.emprestimosService.create(
+      userId,
+      empresaId,
+      createEmprestimoDto,
+    );
   }
 
   @Get()
@@ -49,7 +53,12 @@ export class EmprestimosController {
   ) {
     const userId = req.user.sub;
     const empresaId = req.user.empresaId;
-    return this.emprestimosService.update(userId, empresaId, id, updateEmprestimoDto);
+    return this.emprestimosService.update(
+      userId,
+      empresaId,
+      id,
+      updateEmprestimoDto,
+    );
   }
 
   @Delete(':id')
@@ -57,5 +66,22 @@ export class EmprestimosController {
     const userId = req.user.sub;
     const empresaId = req.user.empresaId;
     return this.emprestimosService.remove(userId, empresaId, id);
+  }
+
+  @Post(':id/renovar')
+  async renovar(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: { novaDataVencimento: string; novaTaxaJuros: number },
+    @Request() req,
+  ) {
+    const userId = req.user.sub;
+    const { novaDataVencimento, novaTaxaJuros } = body;
+
+    return this.emprestimosService.renovar(
+      id,
+      new Date(novaDataVencimento),
+      novaTaxaJuros,
+      userId,
+    );
   }
 }

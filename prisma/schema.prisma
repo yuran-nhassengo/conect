@@ -123,6 +123,11 @@ model Emprestimo {
   dataVencimento  DateTime
   bemPenhorado    String?
   status          EmprestimoStatus @default(ATIVO)
+
+   // 🔗 Ligação de renovação
+  emprestimoOrigemId Int?
+  emprestimoOrigem   Emprestimo? @relation("Renovacao", fields: [emprestimoOrigemId], references: [id])
+  renovacoes         Emprestimo[] @relation("Renovacao")
   
   empresaId       Int
   empresa         Empresa     @relation(fields: [empresaId], references: [id])
